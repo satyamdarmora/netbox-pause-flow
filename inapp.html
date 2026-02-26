@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wiom — In-App Chat Messages (Netbox Pause Flow)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; }
+
+  .phone-frame {
+    width: 390px; height: 780px; margin: 30px auto;
+    background: #fff; border-radius: 40px; overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+    display: flex; flex-direction: column;
+    border: 8px solid #1a1a1a;
+  }
+
+  /* Header */
+  .chat-header {
+    background: #1B5E3B; color: #fff; padding: 50px 20px 16px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .chat-header .avatar {
+    width: 36px; height: 36px; border-radius: 50%; background: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; color: #1B5E3B; font-weight: 700;
+  }
+  .chat-header .name { font-size: 16px; font-weight: 600; }
+  .chat-header .status { font-size: 11px; opacity: 0.8; }
+
+  /* Chat area */
+  .chat-body {
+    flex: 1; overflow-y: auto; padding: 16px;
+    display: flex; flex-direction: column; gap: 20px;
+    background: #EFEAE2;
+  }
+
+  /* Phase label */
+  .phase-label {
+    text-align: center; font-size: 11px; color: #667781;
+    background: #E2DACD; padding: 4px 14px; border-radius: 8px;
+    align-self: center; font-weight: 500;
+  }
+
+  /* Message bubble — system side */
+  .msg {
+    max-width: 88%; background: #fff; border-radius: 0 12px 12px 12px;
+    padding: 12px 14px; position: relative;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+  .msg::before {
+    content: ''; position: absolute; top: 0; left: -8px;
+    border-width: 0 8px 8px 0; border-style: solid;
+    border-color: transparent #fff transparent transparent;
+  }
+  .msg .sender { font-size: 12px; color: #1B5E3B; font-weight: 600; margin-bottom: 4px; }
+  .msg .body { font-size: 14px; color: #111B21; line-height: 1.5; }
+  .msg .timestamp { font-size: 10px; color: #667781; text-align: right; margin-top: 6px; }
+
+  /* Info card inside chat */
+  .info-card {
+    background: #F7F8FA; border-radius: 10px; padding: 14px;
+    margin-top: 8px; border: 1px solid #E8EAED;
+  }
+  .info-card .row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 0; font-size: 13px; color: #3C4043;
+  }
+  .info-card .row + .row { border-top: 1px solid #ECEEF0; }
+  .info-card .label { color: #5F6368; }
+  .info-card .value { font-weight: 600; color: #202124; }
+
+  /* CTA buttons inside chat */
+  .cta-row {
+    display: flex; gap: 10px; margin-top: 12px;
+  }
+  .cta-btn {
+    flex: 1; padding: 11px 0; border-radius: 10px; text-align: center;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    border: none; transition: opacity 0.2s;
+  }
+  .cta-btn:active { opacity: 0.8; }
+  .cta-primary { background: #1B5E3B; color: #fff; }
+  .cta-secondary { background: #fff; color: #3C4043; border: 1.5px solid #DADCE0; }
+
+  /* User reply bubble */
+  .msg-user {
+    max-width: 75%; background: #D9FDD3; border-radius: 12px 0 12px 12px;
+    padding: 10px 14px; align-self: flex-end; position: relative;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+  .msg-user::after {
+    content: ''; position: absolute; top: 0; right: -8px;
+    border-width: 0 0 8px 8px; border-style: solid;
+    border-color: transparent transparent transparent #D9FDD3;
+  }
+  .msg-user .body { font-size: 14px; color: #111B21; line-height: 1.5; }
+  .msg-user .timestamp { font-size: 10px; color: #667781; text-align: right; margin-top: 4px; }
+
+  /* Recharge screen overlay */
+  .overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+    z-index: 100; justify-content: center; align-items: center;
+  }
+  .overlay.active { display: flex; }
+  .overlay-card {
+    width: 360px; background: #fff; border-radius: 20px; overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+  }
+  .overlay-header {
+    background: #1B5E3B; color: #fff; padding: 20px; text-align: center;
+  }
+  .overlay-header h3 { font-size: 18px; font-weight: 700; }
+  .overlay-header p { font-size: 12px; opacity: 0.8; margin-top: 4px; }
+  .overlay-body { padding: 20px; }
+  .plan-option {
+    border: 1.5px solid #E8EAED; border-radius: 12px; padding: 14px 16px;
+    margin-bottom: 10px; cursor: pointer; transition: all 0.2s;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .plan-option:hover { border-color: #1B5E3B; background: #F0F7F2; }
+  .plan-option .plan-name { font-size: 14px; font-weight: 600; color: #202124; }
+  .plan-option .plan-detail { font-size: 12px; color: #5F6368; margin-top: 2px; }
+  .plan-option .plan-price { font-size: 16px; font-weight: 700; color: #1B5E3B; }
+  .overlay-close {
+    width: 100%; padding: 14px; background: none; border: none;
+    font-size: 14px; color: #5F6368; cursor: pointer; border-top: 1px solid #F1F3F4;
+  }
+  .overlay-close:hover { background: #F8F9FA; }
+
+  /* Return flow screen */
+  .return-step { padding: 6px 0; display: flex; gap: 12px; align-items: flex-start; }
+  .return-step .step-num {
+    width: 26px; height: 26px; border-radius: 50%; background: #1B5E3B; color: #fff;
+    font-size: 12px; font-weight: 700; display: flex; align-items: center;
+    justify-content: center; flex-shrink: 0;
+  }
+  .return-step .step-text { font-size: 13px; color: #3C4043; line-height: 1.5; padding-top: 3px; }
+  .return-info {
+    background: #F7F8FA; border-radius: 10px; padding: 14px; margin: 14px 0;
+    font-size: 13px; color: #5F6368; line-height: 1.6;
+  }
+
+  /* Pricing note */
+  .pricing-note {
+    margin-top: 10px; font-size: 12px; color: #5F6368; line-height: 1.5;
+    background: #F7F8FA; padding: 10px 12px; border-radius: 8px;
+  }
+
+  /* Tab selector */
+  .tab-bar {
+    display: flex; justify-content: center; gap: 8px; padding: 20px 0 10px;
+  }
+  .tab {
+    padding: 8px 18px; border-radius: 20px; font-size: 13px; font-weight: 600;
+    cursor: pointer; border: 2px solid #1B5E3B; color: #1B5E3B; background: #fff;
+    transition: all 0.2s;
+  }
+  .tab.active { background: #1B5E3B; color: #fff; }
+
+  .scene { display: none; flex-direction: column; }
+  .scene.active { display: flex; }
+
+  h1 { text-align: center; font-size: 22px; color: #1a1a1a; margin-top: 30px; }
+  .subtitle { text-align: center; font-size: 13px; color: #666; margin: 6px 0 0; }
+</style>
+</head>
+<body>
+
+<h1>In-App Chat Messages</h1>
+<p class="subtitle">Netbox Pause & Recovery — tap a phase to preview</p>
+
+<div class="tab-bar">
+  <div class="tab active" onclick="show('d0')">Day 0</div>
+  <div class="tab" onclick="show('d1')">Day 1–10</div>
+  <div class="tab" onclick="show('d11')">Day 11</div>
+  <div class="tab" onclick="show('d15')">Day 15</div>
+  <div class="tab" onclick="show('d16')">Day 16+</div>
+</div>
+
+<!-- ===== DAY 0 ===== -->
+<div class="scene active" id="d0">
+<div class="phone-frame">
+  <div class="chat-header">
+    <div class="avatar">W</div>
+    <div><div class="name">Wiom</div><div class="status">your internet assistant</div></div>
+  </div>
+  <div class="chat-body">
+    <div class="phase-label">Today</div>
+
+    <div class="msg">
+      <div class="sender">Wiom</div>
+      <div class="body">
+        Your recharge plan has ended. Your internet is now paused.
+      </div>
+      <div class="info-card">
+        <div class="row"><span class="label">Plan expired</span><span class="value">Today</span></div>
+        <div class="row"><span class="label">Internet status</span><span class="value">Paused</span></div>
+        <div class="row"><span class="label">Pause window</span><span class="value">15 days</span></div>
+      </div>
+      <div class="body" style="margin-top: 10px;">
+        You have 15 days to recharge or return your NetBox. There is no hurry — choose when you're ready.
+      </div>
+      <div class="cta-row">
+        <button class="cta-btn cta-primary" onclick="openRecharge(this)">Recharge</button>
+        <button class="cta-btn cta-secondary" onclick="openReturn(this)">Return NetBox</button>
+      </div>
+      <div class="timestamp">10:30 AM</div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ===== DAY 1–10 ===== -->
+<div class="scene" id="d1">
+<div class="phone-frame">
+  <div class="chat-header">
+    <div class="avatar">W</div>
+    <div><div class="name">Wiom</div><div class="status">your internet assistant</div></div>
+  </div>
+  <div class="chat-body">
+    <div class="phase-label">No new messages during this window</div>
+
+    <div class="msg" style="opacity: 0.5;">
+      <div class="sender">Wiom</div>
+      <div class="body" style="font-style: italic; color: #5F6368;">
+        (Day 0 message shown above — no outbound messages sent between Day 1 and Day 10. Silence preserves user control.)
+      </div>
+      <div class="timestamp">—</div>
+    </div>
+
+    <!-- Pinned card always visible -->
+    <div class="phase-label" style="margin-top: 12px;">Pinned status card (always visible)</div>
+    <div class="msg">
+      <div class="sender">Wiom</div>
+      <div class="body" style="font-weight: 600; margin-bottom: 6px;">Your internet is paused</div>
+      <div class="info-card">
+        <div class="row"><span class="label">Status</span><span class="value">Paused</span></div>
+        <div class="row"><span class="label">Pause window</span><span class="value">15 days</span></div>
+      </div>
+      <div class="body" style="margin-top: 8px; font-size: 13px; color: #5F6368;">
+        Recharge anytime or return your NetBox when convenient.
+      </div>
+      <div class="cta-row">
+        <button class="cta-btn cta-primary" onclick="openRecharge(this)">Recharge</button>
+        <button class="cta-btn cta-secondary" onclick="openReturn(this)">Return NetBox</button>
+      </div>
+      <div class="timestamp">Pinned</div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ===== DAY 11 ===== -->
+<div class="scene" id="d11">
+<div class="phone-frame">
+  <div class="chat-header">
+    <div class="avatar">W</div>
+    <div><div class="name">Wiom</div><div class="status">your internet assistant</div></div>
+  </div>
+  <div class="chat-body">
+    <div class="phase-label">Day 11 — Boundary Reminder</div>
+
+    <div class="msg">
+      <div class="sender">Wiom</div>
+      <div class="body">
+        A quick update on your NetBox status.
+      </div>
+      <div class="info-card">
+        <div class="row"><span class="label">Internet status</span><span class="value">Paused</span></div>
+        <div class="row"><span class="label">Days remaining</span><span class="value">4 days</span></div>
+      </div>
+      <div class="body" style="margin-top: 10px;">
+        You have <strong>4 days</strong> left in your pause window. After that, NetBox recovery will be scheduled.
+      </div>
+      <div class="pricing-note">
+        <strong>Your options:</strong><br>
+        Recharge — your internet resumes instantly.<br>
+        Return NetBox yourself — deposit refund of ₹300.<br>
+        Recovery by Wiom after pause ends — deposit refund of ₹250.
+      </div>
+      <div class="cta-row">
+        <button class="cta-btn cta-primary" onclick="openRecharge(this)">Recharge</button>
+        <button class="cta-btn cta-secondary" onclick="openReturn(this)">Return NetBox</button>
+      </div>
+      <div class="timestamp">11:00 AM</div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ===== DAY 15 ===== -->
+<div class="scene" id="d15">
+<div class="phone-frame">
+  <div class="chat-header">
+    <div class="avatar">W</div>
+    <div><div class="name">Wiom</div><div class="status">your internet assistant</div></div>
+  </div>
+  <div class="chat-body">
+    <div class="phase-label">Day 15 — Final Boundary Notice</div>
+
+    <div class="msg">
+      <div class="sender">Wiom</div>
+      <div class="body">
+        Your 15-day pause window ends today.
+      </div>
+      <div class="info-card">
+        <div class="row"><span class="label">Internet status</span><span class="value">Paused</span></div>
+        <div class="row"><span class="label">Pause window</span><span class="value">Ends today</span></div>
+      </div>
+      <div class="body" style="margin-top: 10px;">
+        If no action is taken, NetBox recovery will be scheduled starting tomorrow. You can still recharge today to resume your internet, or initiate a return.
+      </div>
+      <div class="pricing-note">
+        <strong>Your options:</strong><br>
+        Recharge — your internet resumes instantly.<br>
+        Return NetBox yourself — deposit refund of ₹300.<br>
+        Recovery by Wiom — deposit refund of ₹250.
+      </div>
+      <div class="cta-row">
+        <button class="cta-btn cta-primary" onclick="openRecharge(this)">Recharge</button>
+        <button class="cta-btn cta-secondary" onclick="openReturn(this)">Return NetBox</button>
+      </div>
+      <div class="timestamp">10:00 AM</div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ===== DAY 16+ ===== -->
+<div class="scene" id="d16">
+<div class="phone-frame">
+  <div class="chat-header">
+    <div class="avatar">W</div>
+    <div><div class="name">Wiom</div><div class="status">your internet assistant</div></div>
+  </div>
+  <div class="chat-body">
+    <div class="phase-label">Day 16+ — Recovery Scheduled</div>
+
+    <div class="msg">
+      <div class="sender">Wiom</div>
+      <div class="body">
+        Your pause window has ended. NetBox recovery has been scheduled.
+      </div>
+      <div class="info-card">
+        <div class="row"><span class="label">Internet status</span><span class="value">Inactive</span></div>
+        <div class="row"><span class="label">Recovery</span><span class="value">Scheduled</span></div>
+      </div>
+      <div class="body" style="margin-top: 10px;">
+        A recovery pickup will be arranged. If you'd prefer to return the NetBox yourself before pickup, you'll receive a deposit refund of ₹300 instead of ₹250.
+      </div>
+      <div class="pricing-note">
+        <strong>Return options:</strong><br>
+        Self-return before pickup — deposit refund of ₹300.<br>
+        Recovery by Wiom — deposit refund of ₹250.
+      </div>
+      <div class="cta-row">
+        <button class="cta-btn cta-primary" onclick="openRecharge(this)">Recharge Now</button>
+        <button class="cta-btn cta-secondary" onclick="openReturn(this)">Self-Return</button>
+      </div>
+      <div class="timestamp">10:00 AM</div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ===== RECHARGE OVERLAY ===== -->
+<div class="overlay" id="rechargeOverlay">
+<div class="overlay-card">
+  <div class="overlay-header">
+    <h3>Choose a Plan</h3>
+    <p>Your internet resumes instantly after recharge</p>
+  </div>
+  <div class="overlay-body">
+    <div class="plan-option" onclick="selectPlan('Monthly — 30 days', '₹299')">
+      <div><div class="plan-name">Monthly</div><div class="plan-detail">30 days unlimited</div></div>
+      <div class="plan-price">₹299</div>
+    </div>
+    <div class="plan-option" onclick="selectPlan('Quarterly — 90 days', '₹799')">
+      <div><div class="plan-name">Quarterly</div><div class="plan-detail">90 days unlimited</div></div>
+      <div class="plan-price">₹799</div>
+    </div>
+    <div class="plan-option" onclick="selectPlan('Half-Yearly — 180 days', '₹1,499')">
+      <div><div class="plan-name">Half-Yearly</div><div class="plan-detail">180 days unlimited</div></div>
+      <div class="plan-price">₹1,499</div>
+    </div>
+  </div>
+  <button class="overlay-close" onclick="closeOverlay('rechargeOverlay')">Go back</button>
+</div>
+</div>
+
+<!-- ===== RETURN OVERLAY ===== -->
+<div class="overlay" id="returnOverlay">
+<div class="overlay-card">
+  <div class="overlay-header">
+    <h3>Return Your NetBox</h3>
+    <p>Self-return for ₹300 deposit refund</p>
+  </div>
+  <div class="overlay-body">
+    <div class="return-step">
+      <div class="step-num">1</div>
+      <div class="step-text">Pack your NetBox with all accessories (power adapter, cable)</div>
+    </div>
+    <div class="return-step">
+      <div class="step-num">2</div>
+      <div class="step-text">Drop it off at the nearest Wiom collection point</div>
+    </div>
+    <div class="return-step">
+      <div class="step-num">3</div>
+      <div class="step-text">Your ₹300 deposit refund will be processed within 7 days</div>
+    </div>
+    <div class="return-info">
+      <strong>Collection points near you</strong><br>
+      Wiom will share the nearest drop-off location once you confirm.
+    </div>
+    <button class="cta-btn cta-primary" style="width:100%; padding: 14px;" onclick="confirmReturn()">Confirm Return</button>
+  </div>
+  <button class="overlay-close" onclick="closeOverlay('returnOverlay')">Go back</button>
+</div>
+</div>
+
+<!-- ===== PLAN SELECTED OVERLAY ===== -->
+<div class="overlay" id="payOverlay">
+<div class="overlay-card">
+  <div class="overlay-header">
+    <h3 id="payPlanName">Monthly — 30 days</h3>
+    <p>Confirm and pay</p>
+  </div>
+  <div class="overlay-body">
+    <div style="text-align:center; padding: 10px 0 20px;">
+      <div style="font-size: 36px; font-weight: 800; color: #1B5E3B;" id="payPlanPrice">₹299</div>
+      <div style="font-size: 13px; color: #5F6368; margin-top: 4px;">Internet resumes instantly after payment</div>
+    </div>
+    <button class="cta-btn cta-primary" style="width:100%; padding: 14px;" onclick="confirmPay()">Pay Now</button>
+  </div>
+  <button class="overlay-close" onclick="closeOverlay('payOverlay')">Go back</button>
+</div>
+</div>
+
+<!-- ===== SUCCESS OVERLAY ===== -->
+<div class="overlay" id="successOverlay">
+<div class="overlay-card">
+  <div style="padding: 40px 20px; text-align: center;">
+    <div style="width: 64px; height: 64px; border-radius: 50%; background: #E8F5E9; margin: 0 auto 16px; display: flex; align-items: center; justify-content: center;">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1B5E3B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+    </div>
+    <h3 style="font-size: 18px; color: #202124; margin-bottom: 6px;" id="successTitle">Payment Successful</h3>
+    <p style="font-size: 14px; color: #5F6368; line-height: 1.5;" id="successMsg">Your internet is now active. Enjoy browsing!</p>
+    <button class="cta-btn cta-primary" style="width:100%; padding: 14px; margin-top: 20px;" onclick="closeOverlay('successOverlay')">Done</button>
+  </div>
+</div>
+</div>
+
+<script>
+function show(id) {
+  document.querySelectorAll('.scene').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  event.target.classList.add('active');
+}
+
+function openRecharge(btn) {
+  // Add user reply bubble
+  const chatBody = btn.closest('.chat-body');
+  addUserBubble(chatBody, 'Recharge');
+  // Add bot response
+  setTimeout(() => {
+    addBotBubble(chatBody, 'Opening recharge plans for you...');
+    setTimeout(() => {
+      document.getElementById('rechargeOverlay').classList.add('active');
+    }, 400);
+  }, 300);
+}
+
+function openReturn(btn) {
+  const chatBody = btn.closest('.chat-body');
+  addUserBubble(chatBody, 'Return NetBox');
+  setTimeout(() => {
+    addBotBubble(chatBody, 'Here are the steps to return your NetBox.');
+    setTimeout(() => {
+      document.getElementById('returnOverlay').classList.add('active');
+    }, 400);
+  }, 300);
+}
+
+function selectPlan(name, price) {
+  document.getElementById('payPlanName').textContent = name;
+  document.getElementById('payPlanPrice').textContent = price;
+  closeOverlay('rechargeOverlay');
+  setTimeout(() => {
+    document.getElementById('payOverlay').classList.add('active');
+  }, 200);
+}
+
+function confirmPay() {
+  closeOverlay('payOverlay');
+  document.getElementById('successTitle').textContent = 'Payment Successful';
+  document.getElementById('successMsg').textContent = 'Your internet is now active. Enjoy browsing!';
+  setTimeout(() => {
+    document.getElementById('successOverlay').classList.add('active');
+  }, 300);
+}
+
+function confirmReturn() {
+  closeOverlay('returnOverlay');
+  document.getElementById('successTitle').textContent = 'Return Confirmed';
+  document.getElementById('successMsg').textContent = 'We\'ll share the nearest drop-off location shortly. Your ₹300 deposit refund will be processed within 7 days of return.';
+  setTimeout(() => {
+    document.getElementById('successOverlay').classList.add('active');
+  }, 300);
+}
+
+function closeOverlay(id) {
+  document.getElementById(id).classList.remove('active');
+}
+
+function addUserBubble(chatBody, text) {
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-user';
+  bubble.innerHTML = '<div class="body">' + text + '</div><div class="timestamp">' + currentTime() + '</div>';
+  chatBody.appendChild(bubble);
+  chatBody.scrollTop = chatBody.scrollHeight;
+}
+
+function addBotBubble(chatBody, text) {
+  const bubble = document.createElement('div');
+  bubble.className = 'msg';
+  bubble.style.position = 'relative';
+  bubble.innerHTML = '<div class="sender">Wiom</div><div class="body">' + text + '</div><div class="timestamp">' + currentTime() + '</div>';
+  chatBody.appendChild(bubble);
+  chatBody.scrollTop = chatBody.scrollHeight;
+}
+
+function currentTime() {
+  const now = new Date();
+  let h = now.getHours(), m = now.getMinutes();
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  m = m < 10 ? '0' + m : m;
+  return h + ':' + m + ' ' + ampm;
+}
+
+// Close overlays on backdrop click
+document.querySelectorAll('.overlay').forEach(o => {
+  o.addEventListener('click', (e) => { if (e.target === o) o.classList.remove('active'); });
+});
+</script>
+</body>
+</html>
